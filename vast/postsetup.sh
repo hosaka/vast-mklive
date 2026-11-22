@@ -58,10 +58,8 @@ info "removing the kernel hook's initramfs"
 rm -f "$rootfs"/boot/initramfs-*.img
 
 info "applying dotfiles for $VAST_USER"
-in_rootfs HOME="$home" USER="$VAST_USER" CHEZMOI_NO_SECRETS=1 \
-  chezmoi init --no-tty
-in_rootfs HOME="$home" USER="$VAST_USER" CHEZMOI_NO_SECRETS=1 \
-  chezmoi apply --no-tty --exclude scripts
+in_rootfs HOME="$home" USER="$VAST_USER" chezmoi init --no-tty
+in_rootfs HOME="$home" USER="$VAST_USER" chezmoi apply --no-tty --exclude scripts
 
 git -C "$rootfs$source_dir" remote set-url origin "$VAST_DOTFILES_URL" 2>/dev/null ||
   git -C "$rootfs$source_dir" remote add origin "$VAST_DOTFILES_URL"
