@@ -129,7 +129,7 @@ grub)
 limine)
   # efibootmgr is explicit, void-installer removes grub and the dependencies
   # that nothing else needs when the bootloader is managed otherwise
-  BOOTLOADER_PACKAGES="limine efibootmgr"
+  BOOTLOADER_PACKAGES="limine limen efibootmgr"
   install -m755 vast/limine.sh "$work/include/usr/bin/vast-limine"
   issue_note=vast/issue.limine
   ;;

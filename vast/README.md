@@ -107,7 +107,7 @@ For limine, don't reboot when the installer is done. Install it with the root pa
 doas vast-limine /dev/sda2
 ```
 
-[limine.sh](limine.sh) copies limine to `EFI/limine/` on the ESP, writes `limine.conf` with the kernel command line and adds a `Vast Linux` UEFI boot entry. The `60-limine` kernel hook from the dotfiles manages available boot entries after every kernel update. Only UEFI is supported.
+[limine.sh](limine.sh) copies limine to `EFI/limine/` on the ESP, has [limen](https://code.hosaka.cc/hosaka/limen) write `limine.conf` with the kernel command line and the kernel entries, and adds a `Vast Linux` UEFI boot entry. limen's kernel hook keeps the entries current after every kernel update. Only UEFI is supported.
 
 After the first boot, you can turn on the individual profiles. This installs profile packages, runs `chezmoi apply` for user and system config, and links the necessary services:
 

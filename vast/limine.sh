@@ -8,9 +8,9 @@
 # bootloader otherwise" create and mount the EFI system partition at /boot. Since
 # limine only reads vfat partitions, don't forget to format it to FAT32.
 #
-# Copies limine to EFI/limine on the ESP, writes a limine.conf with the kernel
-# command line, lets the installed /etc/kernel.d/post-install/60-limine hook
-# add the kernel to it and adds a UEFI boot entry.
+# Copies limine to EFI/limine on the ESP, lets limen write limine.conf with the
+# kernel command line and the kernel entries, and adds a UEFI boot entry. On the
+# installed system, limen's kernel hook keeps the entries current.
 
 set -euo pipefail
 
@@ -33,13 +33,13 @@ cleanup() {
 trap cleanup EXIT
 
 mount "$root" "$target"
-hook=/etc/kernel.d/post-install/60-limine
+limen=$target/usr/bin/limen
 grep -qE '^\S+\s+/boot\s+vfat\s' "$target/etc/fstab" ||
   die "$root has no vfat /boot in /etc/fstab, mount the EFI system partition at /boot in void-installer"
 [ -f "$target/usr/share/limine/BOOTX64.EFI" ] || die "limine is not installed on $root"
-[ -x "$target$hook" ] || die "$hook is not installed on $root"
+[ -x "$limen" ] || die "limen is not installed on $root"
 
-# the hook runs in the installed system, with its fstab and /boot
+# /boot is mounted with the installed system's fstab
 for dir in dev proc sys; do
   mount --rbind "/$dir" "$target/$dir"
   mount --make-rslave "$target/$dir"
@@ -49,17 +49,11 @@ chroot "$target" mount /boot
 efidir=$target/boot/EFI/limine
 mkdir -p "$efidir"
 cp "$target/usr/share/limine/BOOTX64.EFI" "$efidir/"
-if [ ! -f "$efidir/limine.conf" ]; then
-  cat >"$efidir/limine.conf" <<EOF
-timeout: 3
-
-\${VOID_CMDLINE}=root=UUID=$(blkid -o value -s UUID "$root") ro loglevel=4
-
-# BEGIN 60-limine
-# END 60-limine
-EOF
-fi
-chroot "$target" "$hook"
+[ -f "$efidir/limine.conf" ] || echo "timeout: 3" >"$efidir/limine.conf"
+# --root makes limen use the installed system's /etc/limen.conf and /boot. The
+# running kernel is the live system's, so init gets the command line to use.
+"$limen" --root "$target" init --cmdline "root=UUID=$(blkid -o value -s UUID "$root") ro loglevel=4"
+"$limen" --root "$target" sync
 
 # last, so that running it again after an error does not add a second entry
 esp=$(findmnt -no SOURCE "$target/boot")
