@@ -13,8 +13,12 @@ To install, run:
 and follow the on-screen instructions.
 
 @@BOOTLOADER@@
-To install more software, configure the network and use xbps-install(1), or
-xbps-query(1) for package info.
+NetworkManager connects wired networks on its own, for WiFi run:
+
+    $ doas nmtui
+
+To install more software use xbps-install(1), or xbps-query(1) for package
+info.
 
 Based on Void Linux, https://www.voidlinux.org
 
