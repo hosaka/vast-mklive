@@ -134,7 +134,7 @@ Requirements:
 ## Syncing with upstream
 
 ```bash
-just sync-upstream   # fast-forward master from the mirror, push it, merge into this branch
+just sync   # fast-forward master from the mirror, push it and merge into this branch
 ```
 
 Upstream changes (`mklive.sh`, `installer.sh`, etc.) are outside the CI path filter, so a sync does not trigger a build. Dispatch one by hand when upstream changed something that matters for the ISO.
