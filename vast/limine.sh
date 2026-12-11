@@ -33,6 +33,11 @@ cleanup() {
 trap cleanup EXIT
 
 mount "$root" "$target"
+# after vast-btrfs the system is in @, the default subvolume is the top level
+if [ ! -e "$target/etc/fstab" ] && [ -e "$target/@/etc/fstab" ]; then
+  umount "$target"
+  mount -o subvol=/@ "$root" "$target"
+fi
 limen=$target/usr/bin/limen
 grep -qE '^\S+\s+/boot\s+vfat\s' "$target/etc/fstab" ||
   die "$root has no vfat /boot in /etc/fstab, mount the EFI system partition at /boot in void-installer"

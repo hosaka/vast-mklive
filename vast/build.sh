@@ -131,6 +131,7 @@ limine)
   # that nothing else needs when the bootloader is managed otherwise
   BOOTLOADER_PACKAGES="limine limen efibootmgr"
   install -m755 vast/limine.sh "$work/include/usr/bin/vast-limine"
+  install -m755 vast/btrfs.sh "$work/include/usr/bin/vast-btrfs"
   issue_note=vast/issue.limine
   ;;
 *) die "BOOTLOADER must be limine or grub, got '${BOOTLOADER:-}'" ;;

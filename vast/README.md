@@ -97,15 +97,29 @@ Run `void-installer` from the live system as root: `doas void-installer`:
 - **Source**: `Local`. Copies from the live system, (with all packages, services, `/etc`) instead of downloading a bare `base-system` with `Network`.
 - **User account**: Any username. The groups in the flavour's `USERGROUPS` are already ticked, on top of the installer's defaults.
 - **BootLoader**: `Manage bootloader otherwise` for limine (`BOOTLOADER=limine`, the default), or the disk for GRUB.
-- **Filesystems**: ext4 or btrfs (note that the installer's btrfs has no subvolumes, so there is no snapper setup yet). The EFI system partition (FAT32) is mounted at `/boot` for limine, which only reads FAT, so the kernel has to live there. Allocate 1G or more for the EFI partition, it holds every kernel and initramfs until `vkpurge` removes the old ones.
+- **Filesystems**: ext4 or btrfs. The installer puts btrfs in a single subvolume, `vast-btrfs` moves it into subvolumes afterwards (see below). The EFI system partition (FAT32) is mounted at `/boot` for limine, which only reads FAT, so the kernel has to live there. Allocate 1G or more for the EFI partition, it holds every kernel and initramfs until `vkpurge` removes the old ones.
 - **Services**: Everything the flavour enables is already ticked.
 - **Mirror**: Leave this as is.
 
-For limine, don't reboot when the installer is done. Install it with the root partition you picked in the installer:
+For limine, don't reboot when the installer is done. On btrfs, first move the system into subvolumes, then install limine, both with the root partition you picked in the installer:
 
 ```bash
+doas vast-btrfs /dev/sda2    # btrfs only
 doas vast-limine /dev/sda2
 ```
+
+[btrfs.sh](btrfs.sh) snapshots the installed system into `@` and splits off the directories that a rollback should not touch, every subvolume on the top level so that a [limen](https://code.hosaka.cc/hosaka/limen) rollback replaces `@` alone. `/var/db/xbps` stays in `@`, it rolls back with the files it describes. The default subvolume stays the top level, `vast-limine` names the root with `rootflags=subvol=/@`. Snapper is not set up yet.
+
+| Subvolume | Mounted at |
+| --- | --- |
+| `@` | `/` |
+| `@home` | `/home` |
+| `@varlog` | `/var/log` |
+| `@snapshots` | `/.snapshots` |
+| `@xbpscache` | `/var/cache/xbps` |
+| `@vartmp` | `/var/tmp` |
+
+Every subvolume is mounted with `noatime,compress=zstd:3`. Data written by the installer stays uncompressed, only new writes are compressed.
 
 [limine.sh](limine.sh) copies limine to `EFI/limine/` on the ESP, has [limen](https://code.hosaka.cc/hosaka/limen) write `limine.conf` with the kernel command line and the kernel entries, and adds a `Vast Linux` UEFI boot entry. limen's kernel hook keeps the entries current after every kernel update. Only UEFI is supported.
 
