@@ -50,9 +50,16 @@ efidir=$target/boot/EFI/limine
 mkdir -p "$efidir"
 cp "$target/usr/share/limine/BOOTX64.EFI" "$efidir/"
 [ -f "$efidir/limine.conf" ] || echo "timeout: 3" >"$efidir/limine.conf"
+
+cmdline="root=UUID=$(blkid -o value -s UUID "$root") ro loglevel=4"
+# limen wants the root subvolume named on btrfs, because rollbacks rewrite it
+if [ "$(findmnt -no FSTYPE --mountpoint "$target")" = btrfs ]; then
+  cmdline+=" rootflags=subvol=$(findmnt -no FSROOT --mountpoint "$target")"
+fi
+
 # --root makes limen use the installed system's /etc/limen.conf and /boot. The
 # running kernel is the live system's, so init gets the command line to use.
-"$limen" --root "$target" init --cmdline "root=UUID=$(blkid -o value -s UUID "$root") ro loglevel=4"
+"$limen" --root "$target" init --cmdline "$cmdline" >/dev/null
 "$limen" --root "$target" sync
 
 # last, so that running it again after an error does not add a second entry
