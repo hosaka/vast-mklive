@@ -6,6 +6,7 @@
 #
 # This hook:
 # - Applies system files (system/ in chezmoi repo) to /
+# - Marks the packages that the profiles list as automatically installed
 # - Removes unused initramfs that the kernel hook generated
 # - Renders the dotfiles for $VAST_USER the same way `chezmoi init` does
 # - Moves the user home directory to /etc/skel, the live user and the user
@@ -48,6 +49,16 @@ trap restore_resolv EXIT
 info "applying system files"
 # root's chezmoi state ends up in /root/.config/chezmoi on the installed system
 in_rootfs HOME=/root chezmoi apply --no-tty --source "$source_dir/system" --destination /
+
+# mklive.sh installs some packages by name, that also belong to a just profile
+# mark these as auto installed
+mapfile -t owned < <(LC_ALL=C comm -12 \
+  <(xbps-query -r "$rootfs" -m | sed 's/-[^-]*$//' | LC_ALL=C sort) \
+  <(tr ' ' '\n' <<<"$VAST_PROFILE_PACKAGES" | LC_ALL=C sort))
+if [ ${#owned[@]} -gt 0 ]; then
+  info "marking ${owned[*]} as part of their profiles"
+  xbps-pkgdb -r "$rootfs" -m auto "${owned[@]}"
+fi
 
 info "naming the GRUB menu entries Vast"
 sed -i 's/^GRUB_DISTRIBUTOR=.*/GRUB_DISTRIBUTOR="Vast"/' "$rootfs/etc/default/grub"

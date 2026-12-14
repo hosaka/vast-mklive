@@ -42,7 +42,7 @@ fi
 [ -f "${DOTFILES:-}/.chezmoiroot" ] || die "DOTFILES must point to the chezmoi repository, got '${DOTFILES:-}'"
 [ -d "$DOTFILES/system" ] || die "$DOTFILES has no system/ directory"
 [ -n "${DRY_RUN:-}" ] || [ "$(id -u)" -eq 0 ] || die "must run as root, use: just iso $flavour"
-for tool in chezmoi git jq; do
+for tool in chezmoi git jq xbps-create xbps-rindex; do
   command -v "$tool" >/dev/null || die "$tool is required"
 done
 
@@ -63,17 +63,12 @@ if [ -n "$(git -C "$work/dotfiles" status --porcelain 2>/dev/null)" ]; then
   warning "the dotfiles have uncommitted changes, they will be baked in"
 fi
 
-# Answers for the promptBoolOnce calls in .chezmoi.toml.tmpl. `chezmoi init`
-# keeps values that already exist in the config, so seeding them avoids prompts.
-{
-  echo "[data]"
-  for flag in $CHEZMOI_FLAGS; do
-    echo "  ${flag%%=*} = ${flag#*=}"
-  done
-} >"$work/seed.toml"
+# The flavour's profiles, `chezmoi init` keeps the list that the config already has
+read -ra profiles <<<"${PROFILES:-}"
+printf '[data]\n  profiles = %s\n' "$(jq -nc '$ARGS.positional' --args "${profiles[@]}")" >"$work/seed.toml"
 
-# Render the real config on the host as well. Fails early if a flag is missing
-# and lets `chezmoi data` see the same data as the image will.
+# Render the real config on the host as well, `chezmoi data` sees the same data
+# as the image will
 cp "$work/seed.toml" "$work/chezmoi.toml"
 chezmoi_args=(
   --no-tty
@@ -83,20 +78,34 @@ chezmoi_args=(
   --cache "$work/cache"
 )
 HOME="$work" chezmoi init "${chezmoi_args[@]}" </dev/null ||
-  die "chezmoi init failed, are all prompted flags set in CHEZMOI_FLAGS?"
+  die "chezmoi init failed"
 chezmoi_data=$(HOME="$work" chezmoi data --format json "${chezmoi_args[@]}")
 
-# Packages or services of every enabled group in .chezmoidata/packages.toml
-group_items() {
-  jq -r --arg kind "$1" '
-		. as $data | .packages.xbps | to_entries[]
-		| select(.key != "remove")
-		| select(.key == "common" or $data[.key] == true)
-		| .value[$kind][]?' <<<"$chezmoi_data"
-}
-mapfile -t packages < <(group_items packages)
-mapfile -t services < <(group_items services)
+# The profiles that are on, read by the same profiles.sh as `just profile`
+profiles_sh=$(HOME="$work" chezmoi source-path "${chezmoi_args[@]}" "$work/.config/just/profile/profiles.sh")
+# shellcheck disable=SC2034 # read by profiles.sh
+VAST_PROFILE_DATA=$chezmoi_data
+# shellcheck source=/dev/null
+. "$profiles_sh"
+missing=$(unknown)
+[ -z "$missing" ] || die "PROFILES has profiles that packages.toml does not: $missing"
+mapfile -t packages < <(wanted_packages)
+mapfile -t services < <(wanted_services)
 [ ${#packages[@]} -gt 0 ] || die "no packages found in the chezmoi data"
+
+# Every profile becomes the package that `just profile sync` makes of it, an empty
+# vast-profile-<name> that depends on the profile's packages. The installed system
+# starts with them, its packages belong to their profiles.
+repo="$work/profiles"
+mkdir -p "$repo" "$work/empty"
+version=$(date -u +%Y%m%d.%H%M%S)_1
+metas=()
+while read -r meta name deps; do
+  (cd "$repo" && xbps-create -A noarch -n "$meta-$version" -s "vast profile $name" \
+    ${deps:+-D "$deps"} "$work/empty" >/dev/null)
+  metas+=("$meta")
+done < <(wanted)
+XBPS_TARGET_ARCH=x86_64 xbps-rindex -a "$repo"/*.xbps >/dev/null
 
 # Build from the same repositories that the installed system is configured
 # with, xbps.d files are processed in alphabetical order (the glob is sorted)
@@ -150,7 +159,7 @@ args=(
   -T "$TITLE"
   -k "$KEYMAP"
   -l "$LOCALE"
-  -p "${packages[*]} $INSTALLER_PACKAGES $BOOTLOADER_PACKAGES $EXTRA_PACKAGES"
+  -p "${metas[*]} $INSTALLER_PACKAGES $BOOTLOADER_PACKAGES $EXTRA_PACKAGES"
   -S "${services[*]}"
   -g "${ignored[*]}"
   -I "$work/include"
@@ -164,10 +173,11 @@ args=(
 for ((i = ${#repos[@]} - 1; i >= 0; i--)); do
   args+=(-r "${repos[i]}")
 done
+args+=(-r "$repo")
 [ -z "${FAST:-}" ] || args+=(-s gzip)
 [ -z "${KEEP:-}" ] || args+=(-K)
 
-info "flavour $flavour, ${#packages[@]} packages from chezmoi, kernel $KERNEL, bootloader $BOOTLOADER"
+info "flavour $flavour, profiles ${metas[*]#vast-profile-} with ${#packages[@]} packages, kernel $KERNEL, bootloader $BOOTLOADER"
 info "services: ${services[*]}"
 info "repositories: ${repos[*]}"
 
@@ -182,6 +192,7 @@ fi
 # read by postsetup.sh, which mklive.sh runs with the rootfs as its argument
 export VAST_DOTFILES="$work/dotfiles"
 export VAST_CHEZMOI_SEED="$work/seed.toml"
+export VAST_PROFILE_PACKAGES="${packages[*]}"
 export VAST_USER="$USERNAME"
 export VAST_DOTFILES_URL="$DOTFILES_URL"
 export VAST_DOTFILES_PUSHURL="$DOTFILES_PUSHURL"

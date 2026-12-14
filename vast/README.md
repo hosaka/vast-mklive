@@ -21,9 +21,10 @@ Everything about *what* is on the system lives in the [dotfiles](https://code.ho
 `just iso` runs [build.sh](build.sh) as root, which:
 
 1. snapshots the chezmoi repository (`--dotfiles`, `~/.local/share/chezmoi` by default)
-2. seeds a chezmoi config with the flavour's `CHEZMOI_FLAGS` and reads `chezmoi data`
-3. reads the repositories and `ignorepkg` entries from `system/etc/xbps.d/`
-4. runs `mklive.sh` with specified repos, the kernel, `void-installer`, makes the kernel cmdline and [postsetup.sh](postsetup.sh) as the `-x` hook
+2. seeds a chezmoi config with the flavour's `PROFILES` and reads `chezmoi data`
+3. builds the `vast-profile-<name>` package of every profile into a local repository
+4. reads the repositories and `ignorepkg` entries from `system/etc/xbps.d/`
+5. runs `mklive.sh` with specified repos, the profile packages, the kernel, `void-installer`, makes the kernel cmdline and [postsetup.sh](postsetup.sh) as the `-x` hook
 
 `postsetup.sh` runs inside the new rootfs before it is compressed:
 
@@ -36,7 +37,7 @@ Everything about *what* is on the system lives in the [dotfiles](https://code.ho
 
 ## Flavours and profiles
 
-A **profile** is a chezmoi flag (e.g. `desktop`, `development`), each profile has a package group with its services in `packages.toml` and some dotfiles that are only applied when it is on. A **flavour** is an ISO with the profiles baked into it. Flavours only bake in what the live system needs to run on the hardware, profiles can turned on after installing (see [Installing](#installing)).
+A **profile** is a package group with its services in `packages.toml` plus some dotfiles that are only applied when it is on. Each profile is installed as an empty `vast-profile-<name>` package that depends on the profile's packages, xbps then removes what no profile needs. A **flavour** is an ISO with the profiles baked into it. Flavours only bake in what the live system needs to run on the hardware, profiles can be turned on after installing (see [Installing](#installing)).
 
 | Flavour | ISO | Profiles | GPUs |
 | --- | --- | --- | --- |
@@ -126,9 +127,10 @@ Every subvolume is mounted with `noatime,compress=zstd:3`. Data written by the i
 After the first boot, you can turn on the individual profiles. This installs profile packages, runs `chezmoi apply` for user and system config, and links the necessary services:
 
 ```bash
-just profile on development
-just profile status            # list profiles on/off status
-just profile off development   # unlink its services, remove the packages nothing else needs
+just profile on dev:python   # turns on dev as well
+just profile status          # list profiles on/off status
+just profile off dev         # turns off dev:python as well, removes unneeded packages
+just profile sync            # after the package lists changed in chezmoi
 ```
 
 ## CI
